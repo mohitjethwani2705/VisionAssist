@@ -1,0 +1,25 @@
+# Pinned to the versions apple/ml-fastvlm expects (see ml-fastvlm/pyproject.toml).
+# Only what is needed for INFERENCE; training/demo extras (gradio, deepspeed, coremltools, bitsandbytes) are skipped.
+torch==2.6.0
+torchvision==0.21.0
+transformers==4.48.3
+tokenizers==0.21.0
+sentencepiece==0.1.99
+accelerate==1.6.0
+peft>=0.10.0,<0.14.0
+numpy==1.26.4
+timm==1.0.15
+einops==0.6.1
+einops-exts==0.0.4
+scikit-learn==1.2.2
+shortuuid
+pydantic
+requests
+markdown2[all]
+# Web app
+fastapi
+uvicorn[standard]
+python-multipart
+python-dotenv
+opencv-python-headless
+pillow
