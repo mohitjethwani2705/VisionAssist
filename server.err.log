@@ -1,6 +1,0 @@
-2026-11-03 23:19:19,390 INFO visionassist.tts: TTS engine: sapi
-INFO:     Started server process [2144]
-INFO:     Waiting for application startup.
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
-2026-11-03 23:19:52,551 INFO visionassist.model: FastVLM ready in 33.0s: {'model': 'llava-fastvithd_0.5b_stage3', 'architecture': 'LlavaQwen2ForCausalLM', 'vision_tower': 'mobileclip_l_1024', 'projector': 'mlp2x_gelu', 'llm': 'Qwen2 (24 layers, hidden 896)', 'params_total_m': 622.4, 'params_vision_m': 125.1, 'params_projector_m': 3.6, 'params_llm_m': 493.8, 'device': 'cpu', 'dtype': 'float32', 'threads': 2, 'torch': '2.6.0+cpu', 'offline': True}
