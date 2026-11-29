@@ -202,7 +202,7 @@ def tts_audio(text: str, lang: str):
 
 def ev_asr():
     from app.assist.asr import WhisperASR
-    asr = WhisperASR(S.asr_model, S.models_dir, "cpu", S.asr_compute, S.asr_threads, S.asr_beam)
+    asr = WhisperASR(S.asr_model, S.models_dir, "cpu", S.asr_compute, S.asr_threads, S.asr_beam, S.asr_hindi_model)
     rows, lats, lid = [], [], 0
     wers, cers = [], []
     n = 0
@@ -220,7 +220,7 @@ def ev_asr():
         wers.append(w); cers.append(c)
         rows.append({"ref": item["text"], "hyp": res["text"], "lang": res["language"], "wer": round(w, 3), "cer": round(c, 3),
                      "audio_s": round(res["audio_s"], 2), "latency_ms": round(res["latency_ms"])})
-    return {"model": f"faster-whisper {S.asr_model} {S.asr_compute}", "mean_wer": round(st.fmean(wers), 3) if wers else None,
+    return {"model": f"faster-whisper {asr.name} {S.asr_compute}", "mean_wer": round(st.fmean(wers), 3) if wers else None,
             "mean_cer": round(st.fmean(cers), 3) if cers else None, "language_id_accuracy": round(lid / max(1, n), 3),
             "latency": lat(lats), "per_item": rows, "note": "speech synthesised with Piper (clean audio; real speech is harder)"}
 

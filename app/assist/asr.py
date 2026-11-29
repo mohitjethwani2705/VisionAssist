@@ -92,13 +92,23 @@ class WhisperASR:
     """faster-whisper wrapper. Loaded once, reused; transcription restricted to English/Hindi."""
 
     def __init__(self, model: str, models_dir, device: str = "cpu", compute_type: str = "int8", threads: int = 2,
-                 beam: int = 1):
+                 beam: int = 1, hindi_model: str = ""):
         from faster_whisper import WhisperModel
-        local = models_dir / "whisper" / f"faster-whisper-{model}"
-        src = str(local) if (local / "model.bin").exists() else model
+
+        def load(name):
+            local = models_dir / "whisper" / f"faster-whisper-{name}"
+            src = str(local) if (local / "model.bin").exists() else name
+            return WhisperModel(src, device=device, compute_type=compute_type, cpu_threads=threads,
+                                download_root=str(models_dir / "whisper"))
         self.name = model
-        self.model = WhisperModel(src, device=device, compute_type=compute_type, cpu_threads=threads,
-                                  download_root=str(models_dir / "whisper"))
+        self.model = load(model)
+        # optional larger model used only for segments identified as Hindi (base is weak on Hindi; small is ~3x slower)
+        self.hi_model = None
+        if hindi_model and hindi_model != model:
+            local = models_dir / "whisper" / f"faster-whisper-{hindi_model}"
+            if (local / "model.bin").exists():
+                self.hi_model = load(hindi_model)
+                self.name = f"{model} (Hindi: {hindi_model})"
         self.beam = beam
         self.lock = threading.Lock()
 
@@ -119,7 +129,8 @@ class WhisperASR:
                 lang, prob = language, 1.0
             else:
                 lang, prob = self.pick_language(audio)
-            segs, info = self.model.transcribe(audio, language=lang, beam_size=self.beam, vad_filter=False,
+            m = self.hi_model if (lang == "hi" and self.hi_model is not None) else self.model
+            segs, info = m.transcribe(audio, language=lang, beam_size=self.beam, vad_filter=False,
                                                condition_on_previous_text=False, without_timestamps=True,
                                                temperature=0.0, initial_prompt=self.HI_PROMPT if lang == "hi" else None)
             segs = list(segs)

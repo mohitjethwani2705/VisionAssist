@@ -100,8 +100,9 @@ class AssistEngine:
                                                          extra_weights=s.yolo_extra_model, extra_conf=s.yolo_extra_conf),
                 f"Ultralytics YOLO ({s.yolo_model})")
         hub.add("ocr", lambda: EasyOCRReader(s.models_dir), "EasyOCR (Hindi + English)")
-        hub.add("asr", lambda: WhisperASR(s.asr_model, s.models_dir, "cpu", s.asr_compute, s.asr_threads, s.asr_beam),
-                f"faster-whisper {s.asr_model} ({s.asr_compute})")
+        hub.add("asr", lambda: WhisperASR(s.asr_model, s.models_dir, "cpu", s.asr_compute, s.asr_threads, s.asr_beam,
+                                       s.asr_hindi_model),
+                f"faster-whisper {s.asr_model} ({s.asr_compute})" + (f", Hindi: {s.asr_hindi_model}" if s.asr_hindi_model else ""))
         hub.add("sed", lambda: PANNsTagger(s.models_dir / "panns" / s.sed_checkpoint,
                                            s.models_dir / "panns" / "class_labels_indices.csv"),
                 "PANNs CNN14 16 kHz (AudioSet 527 classes)")

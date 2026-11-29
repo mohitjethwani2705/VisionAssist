@@ -60,6 +60,7 @@ class LiveSettings:
     sample_rate: int = 16000
     ring_seconds: float = 120.0
     asr_model: str = "base"
+    asr_hindi_model: str = "small"      # used for Hindi segments when downloaded (empty = same model for both)
     asr_compute: str = "int8"
     asr_threads: int = 2
     asr_beam: int = 1
@@ -97,6 +98,7 @@ def load_live_settings() -> LiveSettings:
         "scene_image_size": 512 if low else 768,
         "vqa_image_size": 768 if low else 0,
         "asr_model": "base" if low else "small",
+        "asr_hindi_model": "small" if low else "",
         "asr_threads": 2 if low else 4,
         "asr_beam": 1 if low else 3,
     }

@@ -80,8 +80,9 @@ def do_sed():
 
 
 def do_asr():
-    print(f"faster-whisper {S.asr_model}")
-    hf(f"Systran/faster-whisper-{S.asr_model}", M / "whisper" / f"faster-whisper-{S.asr_model}", ignore=())
+    for name in dict.fromkeys(filter(None, (S.asr_model, S.asr_hindi_model))):
+        print(f"faster-whisper {name}")
+        hf(f"Systran/faster-whisper-{name}", M / "whisper" / f"faster-whisper-{name}", ignore=())
 
 
 def do_translate():
