@@ -80,7 +80,7 @@ def name_of(entry):
 # ----------------------------------------------------------------------------- sections
 def ev_detection():
     from app.assist.detector import YoloDetector
-    det = YoloDetector(S.yolo_model, S.models_dir, S.yolo_conf, S.yolo_imgsz)
+    det = YoloDetector(S.yolo_model, S.models_dir, S.yolo_conf, S.yolo_imgsz, extra_weights=S.yolo_extra_model, extra_conf=S.yolo_extra_conf)
     tp = fp = fn = 0
     rows, lats = [], []
     for e in LABELS["images"]:
@@ -121,7 +121,7 @@ def ev_scene():
     from app.assist.detector import YoloDetector, objects_for_prompt
     from app.assist.vlm import SCENE_PROMPT
     svc = fastvlm()
-    det = YoloDetector(S.yolo_model, S.models_dir, S.yolo_conf, S.yolo_imgsz)
+    det = YoloDetector(S.yolo_model, S.models_dir, S.yolo_conf, S.yolo_imgsz, extra_weights=S.yolo_extra_model, extra_conf=S.yolo_extra_conf)
     rows, recalls, inf, ttft, toks = [], [], [], [], []
     for e in LABELS["images"]:
         img = load_image(e)
@@ -144,7 +144,7 @@ def ev_vqa():
     from app.assist.detector import YoloDetector, objects_for_prompt
     from app.assist.vlm import VQA_PROMPT
     svc = fastvlm()
-    det = YoloDetector(S.yolo_model, S.models_dir, S.yolo_conf, S.yolo_imgsz)
+    det = YoloDetector(S.yolo_model, S.models_dir, S.yolo_conf, S.yolo_imgsz, extra_weights=S.yolo_extra_model, extra_conf=S.yolo_extra_conf)
     rows, correct, inf = [], 0, []
     total = 0
     for e in LABELS["images"]:

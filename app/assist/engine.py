@@ -95,7 +95,8 @@ class AssistEngine:
     # ------------------------------------------------------------------ construction helpers
     def _default_hub(self, s: LiveSettings) -> ModelHub:
         hub = ModelHub()
-        hub.add("detector", lambda: detmod.YoloDetector(s.yolo_model, s.models_dir, s.yolo_conf, s.yolo_imgsz),
+        hub.add("detector", lambda: detmod.YoloDetector(s.yolo_model, s.models_dir, s.yolo_conf, s.yolo_imgsz,
+                                                         extra_weights=s.yolo_extra_model, extra_conf=s.yolo_extra_conf),
                 f"Ultralytics YOLO ({s.yolo_model})")
         hub.add("ocr", lambda: EasyOCRReader(s.models_dir), "EasyOCR (Hindi + English)")
         hub.add("asr", lambda: WhisperASR(s.asr_model, s.models_dir, "cpu", s.asr_compute, s.asr_threads, s.asr_beam),

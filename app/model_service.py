@@ -158,6 +158,12 @@ class FastVLMService:
                 model = model.to(self._dtype)
             model.eval()
             model.generation_config.pad_token_id = tok.pad_token_id
+            if cfg.image_size > 0:
+                # FastViTHD is convolutional (conditional positional encodings) so it accepts other square sizes;
+                # tokens = (size / 64)^2. Smaller input trades some detail for much lower CPU latency.
+                sz = int(cfg.image_size) // 64 * 64
+                proc.crop_size = {"height": sz, "width": sz}
+                proc.size = {"shortest_edge": sz}
             self._tok, self._model, self._proc = tok, model, proc
 
             inner = model.get_model()

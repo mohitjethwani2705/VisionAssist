@@ -67,8 +67,8 @@ def hf(repo: str, dest: Path, ignore=("*.h5", "*.msgpack", "*.ot", "rust_model*"
 
 def do_yolo():
     print("YOLO object detector")
-    name = S.yolo_model
-    fetch(f"https://github.com/ultralytics/assets/releases/download/v8.3.0/{name}", M / "yolo" / name, 1_000_000)
+    for name in filter(None, (S.yolo_model, S.yolo_extra_model)):
+        fetch(f"https://github.com/ultralytics/assets/releases/download/v8.3.0/{name}", M / "yolo" / name, 1_000_000)
 
 
 def do_sed():

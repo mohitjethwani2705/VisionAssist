@@ -44,8 +44,10 @@ class LiveSettings:
     auto_describe: bool = True
     auto_ocr: bool = True
     ocr_interval: float = 12.0
-    yolo_model: str = "yolov8n-oiv7.pt"
-    yolo_conf: float = 0.35
+    yolo_model: str = "yolo11n.pt"            # COCO
+    yolo_extra_model: str = "yolov8n-oiv7.pt" # Open Images: doors, windows, stairs, signs (empty = off)
+    yolo_conf: float = 0.3
+    yolo_extra_conf: float = 0.2
     yolo_imgsz: int = 512
     live_max_new_tokens: int = 60
     vqa_max_new_tokens: int = 50

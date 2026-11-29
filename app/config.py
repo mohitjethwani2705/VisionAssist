@@ -49,6 +49,7 @@ class Settings:
     device: str              # cpu | cuda | mps
     dtype: str               # float32 | bfloat16 | float16
     threads: int             # 0 = torch default
+    image_size: int          # 0 = native 1024 px (256 visual tokens); 512 -> 64 tokens, ~4x faster encoder on CPU
     max_new_tokens: int
     repetition_penalty: float
     prompt: str
@@ -70,6 +71,7 @@ def load_settings() -> Settings:
         device=os.getenv("DEVICE", "cpu").strip().lower(),
         dtype=os.getenv("DTYPE", "float32").strip().lower(),
         threads=_int("THREADS", 0),
+        image_size=_int("VLM_IMAGE_SIZE", 0),
         max_new_tokens=_int("MAX_NEW_TOKENS", 90),
         repetition_penalty=_float("REPETITION_PENALTY", 1.15),
         prompt=os.getenv("PROMPT", DEFAULT_PROMPT),
