@@ -102,29 +102,35 @@ class WhisperASR:
         self.beam = beam
         self.lock = threading.Lock()
 
+    # Devanagari context steers Whisper to write Hindi in Devanagari (it otherwise often emits Urdu script)
+    HI_PROMPT = "नमस्ते, यह हिंदी में बातचीत है।"
+
+    def pick_language(self, audio: np.ndarray) -> tuple[str, float]:
+        """Language ID restricted to English vs Hindi (Urdu probability counts as Hindi: same spoken language)."""
+        _, _, probs = self.model.detect_language(audio)
+        p = dict(probs or [])
+        hi_p, en_p = p.get("hi", 0.0) + p.get("ur", 0.0), p.get("en", 0.0)
+        return ("hi", hi_p / max(hi_p + en_p, 1e-9)) if hi_p > en_p else ("en", en_p / max(hi_p + en_p, 1e-9))
+
     def transcribe(self, audio: np.ndarray, language: str = "auto") -> dict:
         t0 = time.perf_counter()
-        lang = None if language == "auto" else language
         with self.lock:
+            if language in ("en", "hi"):
+                lang, prob = language, 1.0
+            else:
+                lang, prob = self.pick_language(audio)
             segs, info = self.model.transcribe(audio, language=lang, beam_size=self.beam, vad_filter=False,
                                                condition_on_previous_text=False, without_timestamps=True,
-                                               temperature=0.0)
+                                               temperature=0.0, initial_prompt=self.HI_PROMPT if lang == "hi" else None)
             segs = list(segs)
-            detected = info.language
-            if lang is None and detected not in ("en", "hi"):
-                probs = dict(info.all_language_probs or [])
-                # Whisper often labels spoken Hindi as Urdu (same spoken language, different script)
-                hi_p = probs.get("hi", 0) + probs.get("ur", 0)
-                pick = "hi" if hi_p >= probs.get("en", 0) else "en"
-                segs, info = self.model.transcribe(audio, language=pick, beam_size=self.beam, vad_filter=False,
-                                                   condition_on_previous_text=False, without_timestamps=True,
-                                                   temperature=0.0)
-                segs, detected = list(segs), pick
+            detected = lang
         kept = [s for s in segs if not (s.no_speech_prob > 0.6 and s.avg_logprob < -1.0) and s.avg_logprob > -1.5]
         text = " ".join(s.text.strip() for s in kept).strip()
+        if lang == "hi" and self.HI_PROMPT.strip("।") in text:      # prompt echoed on near-silence
+            text = text.replace(self.HI_PROMPT, "").replace(self.HI_PROMPT.strip("।"), "").strip(" ।")
         if _HALLUCINATIONS.match(text or "."):
             text = ""
-        return {"text": text, "language": detected, "language_probability": round(float(info.language_probability or 0), 2),
+        return {"text": text, "language": detected, "language_probability": round(float(prob), 2),
                 "latency_ms": (time.perf_counter() - t0) * 1000, "audio_s": len(audio) / 16000}
 
 
