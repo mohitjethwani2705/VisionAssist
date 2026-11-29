@@ -117,7 +117,8 @@ class WhisperASR:
 
     def pick_language(self, audio: np.ndarray) -> tuple[str, float]:
         """Language ID restricted to English vs Hindi (Urdu probability counts as Hindi: same spoken language)."""
-        _, _, probs = self.model.detect_language(audio)
+        # the larger (Hindi) model, when loaded, is much more reliable at telling Hindi from English
+        _, _, probs = (self.hi_model or self.model).detect_language(audio)
         p = dict(probs or [])
         hi_p, en_p = p.get("hi", 0.0) + p.get("ur", 0.0), p.get("en", 0.0)
         return ("hi", hi_p / max(hi_p + en_p, 1e-9)) if hi_p > en_p else ("en", en_p / max(hi_p + en_p, 1e-9))
