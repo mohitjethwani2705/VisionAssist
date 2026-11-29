@@ -23,3 +23,12 @@ python-multipart
 python-dotenv
 opencv-python-headless
 pillow
+# ---- Live dual-mode assistant (camera + microphone pipelines) ----
+sounddevice>=0.4.6                  # PortAudio microphone capture + speech playback
+faster-whisper>=1.1,<2              # ASR (CTranslate2, int8 on CPU), English + Hindi
+ultralytics-opencv-headless>=8.3    # YOLO; this variant depends on opencv-python-headless (no cv2 clash with EasyOCR)
+easyocr==1.7.2                      # OCR, Latin + Devanagari
+piper-tts>=1.3                      # offline neural TTS, en_US + hi_IN voices
+psutil                              # CPU / memory metrics
+scipy                               # resampling
+pytest                              # tests

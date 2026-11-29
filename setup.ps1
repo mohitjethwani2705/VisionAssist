@@ -13,6 +13,7 @@
     5. installs the pinned dependencies (CPU PyTorch)
     6. downloads the llava-fastvithd_0.5b_stage3 checkpoint (about 1.2 GB) from Apple
     7. writes .env
+    8. downloads the live-assistant models (YOLO, faster-whisper, PANNs, EasyOCR, MarianMT, Piper) into models\
 
   Re-running is safe: finished steps are skipped.
 #>
@@ -23,7 +24,7 @@ function Step($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 function Has($c)  { [bool](Get-Command $c -ErrorAction SilentlyContinue) }
 
 # 1. uv ---------------------------------------------------------------------
-Step '1/7  uv'
+Step '1/8  uv'
 if (-not (Has 'uv')) {
     Write-Host 'Installing uv...'
     Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
@@ -33,15 +34,15 @@ if (-not (Has 'uv')) {
 uv --version
 
 # 2 + 3. Python 3.10 + venv ---------------------------------------------------
-Step '2/7  uv python install 3.10'
+Step '2/8  uv python install 3.10'
 uv python install 3.10
-Step '3/7  virtual environment (.venv, Python 3.10)'
+Step '3/8  virtual environment (.venv, Python 3.10)'
 if (-not (Test-Path '.venv\Scripts\python.exe')) { uv venv --python 3.10 .venv }
 $py = (Resolve-Path '.venv\Scripts\python.exe').Path
 & $py --version
 
 # 4. ml-fastvlm ---------------------------------------------------------------
-Step '4/7  apple/ml-fastvlm'
+Step '4/8  apple/ml-fastvlm'
 if (-not (Test-Path 'ml-fastvlm\llava')) {
     if (Has 'git') {
         git clone --depth 1 https://github.com/apple/ml-fastvlm.git ml-fastvlm
@@ -55,20 +56,22 @@ if (-not (Test-Path 'ml-fastvlm\llava')) {
 } else { Write-Host 'already present' }
 
 # 5. dependencies --------------------------------------------------------------
-Step '5/7  Python packages (several minutes the first time)'
+Step '5/8  Python packages (several minutes the first time)'
 uv pip install --python $py -r requirements.txt
 # --no-deps: ml-fastvlm's own pyproject also pins training/demo extras (gradio, deepspeed,
 # coremltools, bitsandbytes) that are not needed for inference and fail to build on Windows.
 uv pip install --python $py --no-deps -e ml-fastvlm
 
 # 6. checkpoint ----------------------------------------------------------------
-Step '6/7  FastVLM checkpoint'
+Step '6/8  FastVLM checkpoint'
 $ckpt = 'checkpoints\llava-fastvithd_0.5b_stage3'
 if (-not (Test-Path "$ckpt\config.json")) {
     New-Item -ItemType Directory -Force checkpoints | Out-Null
     $zip = 'checkpoints\llava-fastvithd_0.5b_stage3.zip'
     Write-Host 'Downloading ~1.2 GB from Apple (ml-site.cdn-apple.com)...'
-    Invoke-WebRequest 'https://ml-site.cdn-apple.com/datasets/fastvlm/llava-fastvithd_0.5b_stage3.zip' -OutFile $zip
+    $ProgressPreference = 'SilentlyContinue'      # the PS 5.1 progress bar makes Invoke-WebRequest ~10x slower
+    if (Has 'curl.exe') { curl.exe -L --fail -o $zip 'https://ml-site.cdn-apple.com/datasets/fastvlm/llava-fastvithd_0.5b_stage3.zip' }
+    else { Invoke-WebRequest 'https://ml-site.cdn-apple.com/datasets/fastvlm/llava-fastvithd_0.5b_stage3.zip' -OutFile $zip }
     Expand-Archive $zip -DestinationPath checkpoints -Force
     Remove-Item $zip
     Remove-Item 'checkpoints\__MACOSX' -Recurse -Force -ErrorAction SilentlyContinue
@@ -76,7 +79,12 @@ if (-not (Test-Path "$ckpt\config.json")) {
 } else { Write-Host 'already present' }
 
 # 7. .env ---------------------------------------------------------------------
-Step '7/7  .env'
+Step '7/8  .env'
 if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env'; Write-Host 'created .env' } else { Write-Host '.env already exists' }
+
+# 8. live-assistant models ------------------------------------------------------
+Step '8/8  live-assistant models (about 1.3 GB, skipped if present)'
+& $py scripts\download_models.py
+if ($LASTEXITCODE -ne 0) { Write-Host 'Some models failed to download - re-run .\setup.ps1 or scripts\download_models.py later.' -ForegroundColor Yellow }
 
 Write-Host "`nSetup finished. Start the app with:  .\run.ps1" -ForegroundColor Green

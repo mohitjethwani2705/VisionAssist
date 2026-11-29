@@ -45,7 +45,7 @@ class TTSService:
         self._proc: subprocess.Popen | None = None
         self._lines: "queue.Queue[str | None]" = queue.Queue()
         self._cache: "OrderedDict[tuple, bytes]" = OrderedDict()
-        self._voices: list[str] | None = None
+        self._voices: dict[str, list[str]] | None = None
         self.last_error: str | None = None
         self._detect()
 
@@ -141,30 +141,32 @@ class TTSService:
         raise TTSUnavailable("unreachable")
 
     # ------------------------------------------------------------------ public
-    def voices(self) -> list[str]:
-        """English (en-*) voices only: descriptions are always English."""
-        if self._voices is not None:
-            return self._voices
+    def voices(self, lang: str = "en") -> list[str]:
+        """Installed voices for a language prefix (en-*, hi-*)."""
+        if self._voices is None:
+            self._voices = {}
+        if lang in self._voices:
+            return self._voices[lang]
         names: list[str] = []
         if self.engine == "sapi":
             try:
                 with self._lock:
-                    reply = self._ask({"cmd": "voices"}, 20)
+                    reply = self._ask({"cmd": "voices", "lang": lang}, 20)
                 if reply.startswith("VOICES "):
                     names = [str(n) for n in json.loads(reply[7:])]
             except Exception as exc:  # noqa: BLE001
                 log.warning("could not list voices: %s", exc)
                 return names
         elif self.engine:
-            names = ["en"]
-        self._voices = names
+            names = [lang]
+        self._voices[lang] = names
         return names
 
-    def synthesize(self, text: str, voice: str = "") -> bytes:
+    def synthesize(self, text: str, voice: str = "", lang: str = "en", rate: float = 1.0) -> bytes:
         text = " ".join(text.split())
         if not self.engine:
             raise TTSUnavailable("no local speech engine is installed")
-        key = (self.engine, voice, text)
+        key = (self.engine, voice, text, lang, round(rate, 2))
         if key in self._cache:
             self._cache.move_to_end(key)
             return self._cache[key]
@@ -172,13 +174,14 @@ class TTSService:
         try:
             if self.engine == "sapi":
                 with self._lock:                       # one sentence at a time through the worker
-                    reply = self._ask({"cmd": "speak", "text": text, "voice": voice, "out": str(out)}, 60)
+                    reply = self._ask({"cmd": "speak", "text": text, "voice": voice, "out": str(out), "lang": lang,
+                                       "rate": int(max(-10, min(10, round((rate - 1.0) * 10))))}, 60)
                 if reply.startswith("NOVOICE"):
-                    raise TTSNoVoice("No English voice is installed in Windows.")
+                    raise TTSNoVoice(f"No Windows voice is installed for language '{lang}'.")
                 if reply != "OK":
                     raise TTSUnavailable(reply[4:] if reply.startswith("ERR ") else reply)
             else:
-                cmd = [self._exe, "-s", "165", "-v", "en", "-w", str(out)]
+                cmd = [self._exe, "-s", str(int(165 * rate)), "-v", lang, "-w", str(out)]
                 subprocess.run(cmd + ["--", text], check=True, capture_output=True, timeout=60)
             data = out.read_bytes()
         except subprocess.SubprocessError as exc:

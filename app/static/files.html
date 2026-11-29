@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VisionAssist – file analysis</title>
+<meta name="description" content="VisionAssist describes images and videos in plain language using Apple's FastVLM, running locally on this computer.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2324507a'/%3E%3Cpath d='M5 16s4-7 11-7 11 7 11 7-4 7-11 7S5 16 5 16z' fill='none' stroke='white' stroke-width='2.2'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='white'/%3E%3C/svg%3E">
+<link rel="preload" href="/static/fonts/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/app.css?v=4">
+</head>
+<body data-mode="blind">
+
+<!-- Icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12M7 11.5l5 4.5 5-4.5M4 20h16"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 2.5v3.5M14.5 2.5v3.5M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="M3.5 17l5-4.5 4 3.5 3-2.5 5 4.5"/></symbol>
+    <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.8"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.8"/></symbol>
+    <symbol id="i-captions" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M6.5 10.5H10M6.5 14.5h5M13.5 10.5h4M14.5 14.5h3"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.5l9 4.8-9 4.8-9-4.8z"/><path d="M3 12.8l9 4.8 9-4.8"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13.5 6.5L19 12l-5.5 5.5"/></symbol>
+    <symbol id="i-sample" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.5 9.5A1.5 1.5 0 0 0 5.8 21h12.4a1.5 1.5 0 0 0 1.3-2.5L14 9V3"/><path d="M7.5 15h9"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  </defs>
+</svg>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M5 16s4-7 11-7 11 7 11 7-4 7-11 7S5 16 5 16z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="16" cy="16" r="3.4" fill="currentColor"/></svg></span>
+      <div class="brand-text">
+        <h1>VisionAssist</h1>
+        <p>File analysis (photos and videos) · <a href="/" style="color:inherit">← Live assistant home</a></p>
+      </div>
+    </div>
+    <div class="modes" role="radiogroup" aria-label="Accessibility mode">
+      <button class="mode" role="radio" data-mode="blind" aria-checked="true" title="Mode 1 – audio first: descriptions are read aloud automatically as they appear">
+        <svg class="ic"><use href="#i-headphones"/></svg><span><b>Blind</b><small>Audio first</small></span>
+      </button>
+      <button class="mode" role="radio" data-mode="deaf" aria-checked="false" title="Mode 2 – text first: large captions with timestamps, narration off">
+        <svg class="ic"><use href="#i-captions"/></svg><span><b>Deaf</b><small>Text first</small></span>
+      </button>
+    </div>
+    <div class="pills" role="group" aria-label="System status">
+      <span class="pill" id="pill-model" data-s="loading"><i class="dot"></i><span id="pill-model-text">Starting…</span></span>
+      <span class="pill" id="pill-job" data-s="idle"><i class="dot"></i><span id="pill-job-text">Ready</span></span>
+      <span class="pill pill-private" title="Images and video are analysed on this computer. Nothing is uploaded to the internet.">
+        <svg class="ic"><use href="#i-shield"/></svg><span>Processed locally</span>
+      </span>
+    </div>
+    <div class="a11y" role="group" aria-label="Display options">
+      <button class="btn ghost" id="btn-contrast" aria-pressed="false" title="High contrast (H)"><svg class="ic"><use href="#i-contrast"/></svg><span class="lbl-hide">Contrast</span></button>
+      <span class="stepper" role="group" aria-label="Text size">
+        <button class="btn ghost sq" id="btn-font-down" aria-label="Smaller text" title="Smaller text (−)">A<sup>−</sup></button>
+        <button class="btn ghost sq" id="btn-font-up" aria-label="Larger text" title="Larger text (+)">A<sup>+</sup></button>
+      </span>
+      <button class="btn ghost" id="btn-keys" title="Keyboard shortcuts (?)"><svg class="ic"><use href="#i-keyboard"/></svg><span class="lbl-hide">Keys</span></button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner" role="alert" hidden></div>
+
+  <main id="main" class="grid">
+    <!-- LEFT -->
+    <div class="col col-left">
+      <section class="card card-source" aria-labelledby="h-source">
+        <div class="card-head">
+          <h2 id="h-source">Image or video</h2>
+          <span class="meta" id="file-meta">JPG, PNG or MP4</span>
+        </div>
+
+        <div class="stage" id="stage">
+          <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose an image or video, or drop one here">
+            <svg class="ic xl"><use href="#i-upload"/></svg>
+            <p class="drop-title">Drop a photo or video here</p>
+            <p class="drop-sub">or <span class="link">browse your files</span> · JPG, JPEG, PNG, MP4</p>
+          </div>
+          <div class="preview" id="preview" hidden>
+            <img id="pv-img" alt="" hidden>
+            <video id="pv-video" controls playsinline preload="auto" hidden></video>
+            <div class="hold" id="hold" hidden><span class="spin"></span> Waiting for the next description…</div>
+            <div class="chip-on" id="chip-on" hidden></div>
+            <div class="scanbar" id="scanbar" hidden></div>
+          </div>
+          <div class="err" id="upload-error" role="alert" hidden></div>
+        </div>
+        <input type="file" id="file" accept=".jpg,.jpeg,.png,.mp4,image/jpeg,image/png,video/mp4" hidden>
+
+        <div class="progress" id="progress" hidden>
+          <div class="progress-bar"><i id="progress-fill"></i></div>
+          <span id="progress-text">0 of 0 frames</span>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" id="btn-analyze" disabled><svg class="ic"><use href="#i-play"/></svg><span>Analyze</span></button>
+          <button class="btn" id="btn-pause" disabled><svg class="ic"><use href="#i-pause"/></svg><span>Pause analysis</span></button>
+          <button class="btn" id="btn-stop" disabled><svg class="ic"><use href="#i-stop"/></svg>Stop</button>
+          <button class="btn" id="btn-clear" disabled><svg class="ic"><use href="#i-trash"/></svg>Clear</button>
+          <span class="sp"></span>
+          <label class="field" id="field-interval" title="For videos: how often a frame is sent to FastVLM">
+            <span>Frame every</span>
+            <input type="number" id="interval" min="0.5" max="60" step="0.5" value="3" inputmode="decimal"> <span>s</span>
+          </label>
+        </div>
+        <div class="actions sub">
+          <span class="lbl"><svg class="ic sm"><use href="#i-sample"/></svg>Try a sample</span>
+          <button class="btn small" id="btn-sample-image"><svg class="ic"><use href="#i-image"/></svg>Kitchen photo</button>
+          <button class="btn small" id="btn-sample-video"><svg class="ic"><use href="#i-film"/></svg>Street video</button>
+          <span class="sp"></span>
+          <label class="check" title="Keeps the video from running ahead of the descriptions"><input type="checkbox" id="opt-hold" checked><span>Video waits for descriptions</span></label>
+          <label class="check" title="Pausing the analysis also pauses the video"><input type="checkbox" id="opt-pausevid" checked><span>Pause video too</span></label>
+        </div>
+      </section>
+
+      <section class="card card-audio" id="card-audio" aria-labelledby="h-audio">
+        <div class="card-head">
+          <h2 id="h-audio">Narration</h2>
+          <span class="meta" id="tts-status">Idle</span>
+        </div>
+        <div class="tts-row">
+          <div class="tts-btns" role="group" aria-label="Narration controls">
+            <button class="btn tts" id="tts-play"><svg class="ic"><use href="#i-play"/></svg><span>Play</span></button>
+            <button class="btn tts" id="tts-pause" disabled><svg class="ic"><use href="#i-pause"/></svg><span>Pause</span></button>
+            <button class="btn tts" id="tts-resume" disabled><svg class="ic"><use href="#i-play"/></svg><span>Resume</span></button>
+            <button class="btn tts" id="tts-stop" disabled><svg class="ic"><use href="#i-stop"/></svg><span>Stop</span></button>
+          </div>
+          <label class="switch" title="Read each new description aloud as soon as it is ready">
+            <input type="checkbox" id="auto-narrate" role="switch"><i></i><span>Auto-narrate</span>
+          </label>
+        </div>
+        <p class="tts-hint" id="tts-hint" role="status" hidden></p>
+        <div class="tts-opts">
+          <label class="slider"><span>Speed <output id="out-speed">1.0×</output></span>
+            <input type="range" id="speed" min="0.6" max="1.8" step="0.1" value="1"></label>
+          <label class="slider"><span>Volume <output id="out-volume">100%</output></span>
+            <input type="range" id="volume" min="0" max="1" step="0.05" value="1"></label>
+          <label class="field select"><span>Voice</span><select id="voice"><option>Default voice</option></select></label>
+          <label class="check"><input type="checkbox" id="announce-time"><span>Say the time</span></label>
+        </div>
+      </section>
+
+
+    </div>
+
+    <!-- RIGHT -->
+    <div class="col col-right">
+      <section class="card card-live" aria-labelledby="h-live">
+        <div class="card-head">
+          <h2 id="h-live">Live description</h2>
+          <span class="meta" id="live-meta"></span>
+        </div>
+        <div class="live" id="live-box">
+          <div class="live-empty" id="live-empty">
+            <h3>See what’s around you, in words.</h3>
+            <p>Add a photo or a video and VisionAssist describes the people, objects, activity and possible obstacles in simple language. Videos are described <em>while they are analysed</em>, one moment at a time.</p>
+            <p class="muted">Powered by Apple’s FastVLM running on this computer. No cloud service is used.</p>
+          </div>
+          <p class="live-text" id="live-text" aria-hidden="true" hidden></p>
+          <p class="live-state" id="live-state" hidden></p>
+        </div>
+        <div class="stats" id="stats" aria-label="Inference statistics">
+          <div><span>Inference</span><b id="st-inf">–</b></div>
+          <div><span>First word</span><b id="st-ttft">–</b></div>
+          <div><span>Average</span><b id="st-avg">–</b></div>
+          <div><span>Visual tokens</span><b id="st-vt">–</b></div>
+        </div>
+        <div class="sr-only" id="sr-live" aria-live="polite" aria-atomic="true"></div>
+      </section>
+
+      <section class="card card-history" aria-labelledby="h-hist">
+        <div class="card-head">
+          <h2 id="h-hist">History <span class="count" id="hist-count">0</span></h2>
+          <button class="btn small ghost" id="btn-export" disabled><svg class="ic"><use href="#i-download"/></svg>Save transcript</button>
+        </div>
+        <ol class="history" id="history" aria-label="Timestamped descriptions"></ol>
+        <p class="hist-empty" id="hist-empty">Descriptions appear here with their time in the video. Click a time to jump to that moment.</p>
+      </section>
+
+
+
+
+    </div>
+  </main>
+
+  <audio id="tts-audio" preload="auto"></audio>
+</div>
+
+<dialog id="keys" aria-labelledby="keys-title">
+  <form method="dialog">
+    <h2 id="keys-title">Keyboard shortcuts</h2>
+    <dl>
+      <dt><kbd>U</kbd></dt><dd>Choose a file</dd>
+      <dt><kbd>A</kbd></dt><dd>Analyze</dd>
+      <dt><kbd>P</kbd></dt><dd>Pause / resume analysis</dd>
+      <dt><kbd>S</kbd></dt><dd>Stop analysis</dd>
+      <dt><kbd>C</kbd></dt><dd>Clear</dd>
+      <dt><kbd>N</kbd></dt><dd>Read aloud / pause / resume narration</dd>
+      <dt><kbd>M</kbd></dt><dd>Stop narration</dd>
+      <dt><kbd>1</kbd> <kbd>2</kbd></dt><dd>Blind · Deaf mode</dd>
+      <dt><kbd>H</kbd></dt><dd>High contrast</dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Text size</dd>
+      <dt><kbd>?</kbd></dt><dd>This list</dd>
+    </dl>
+    <button class="btn primary" value="close">Close</button>
+  </form>
+</dialog>
+
+<script src="/static/js/app.js?v=4" defer></script>
+</body>
+</html>

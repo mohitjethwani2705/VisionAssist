@@ -1,0 +1,41 @@
+{
+  "_comment": "Presence-level ground truth for the bundled samples (classes visible / clearly absent), labelled by hand. Add your own images with {\"image\": path, \"present\": [...], \"absent\": [...], \"questions\": [...]} entries.",
+  "images": [
+    {
+      "image": "app/samples/sample-kitchen.jpg",
+      "present": ["chair", "table", "refrigerator", "window"],
+      "absent": ["person", "car", "dog", "bicycle", "bus", "motorcycle"],
+      "scene_keywords": ["kitchen", "chair", "table|counter|island", "cabinet|cupboard|white"],
+      "questions": [
+        {"q": "Is there a chair in front of me?", "expect": ["yes", "chair"]},
+        {"q": "Is there anyone standing in front of me?", "expect": ["no", "not", "cannot", "don't", "nobody", "no one"]},
+        {"q": "Is there a window?", "expect": ["yes", "window"]},
+        {"q": "Is there a car here?", "expect": ["no", "not", "cannot", "don't"]}
+      ]
+    },
+    {
+      "video": "app/samples/sample-street.mp4",
+      "frame": 200,
+      "present": ["person", "bag"],
+      "absent": ["car", "chair", "dog", "bicycle", "bus", "table"],
+      "scene_keywords": ["street|road|sidewalk|walkway", "people|person|pedestrian|crowd"],
+      "questions": [
+        {"q": "Are there people in front of me?", "expect": ["yes", "people", "person", "pedestrian"]},
+        {"q": "Is there a car in front of me?", "expect": ["no", "not", "cannot", "don't"]}
+      ]
+    }
+  ],
+  "ocr": [
+    {"text": "EXIT", "script": "latin"},
+    {"text": "MAIN ENTRANCE", "script": "latin"},
+    {"text": "PUSH", "script": "latin"},
+    {"text": "बाहर", "script": "devanagari"},
+    {"text": "प्रवेश", "script": "devanagari"}
+  ],
+  "asr": [
+    {"text": "Please come here.", "lang": "en"},
+    {"text": "Where is the main entrance?", "lang": "en"},
+    {"text": "कृपया यहाँ आइए।", "lang": "hi"},
+    {"text": "दरवाज़ा बंद कर दो।", "lang": "hi"}
+  ]
+}

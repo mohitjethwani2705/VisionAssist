@@ -10,7 +10,7 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
@@ -19,6 +19,8 @@ from .config import ROOT, settings
 from .jobs import JobManager
 from .model_service import FastVLMService, ModelNotReady
 from .tts import MAX_CHARS as TTS_MAX_CHARS, TTSNoVoice, TTSService, TTSUnavailable
+from .assist.config import load_live_settings
+from .assist.engine import AssistEngine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("visionassist")
@@ -31,13 +33,20 @@ VIDEO_EXT = {".mp4"}
 service = FastVLMService(settings)
 jobs = JobManager(service, settings)
 tts = TTSService()
+live_settings = load_live_settings()
+engine = AssistEngine(service, tts, live_settings)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     service.start_loading()          # model is loaded ONCE, in the background
     threading.Thread(target=tts.warm_up, daemon=True, name="tts-warmup").start()
+    if live_settings.preload:        # every live model is also loaded once and reused
+        engine.hub.preload(["detector", "sed", "asr", "ocr"])
+    log.info("hardware: %s", live_settings.hardware)
     yield
+    if engine.running:
+        engine.stop(announce=False)
     tts.close()
 
 
@@ -323,6 +332,145 @@ NO_CACHE = {"Cache-Control": "no-store"}
 @app.get("/")
 def index():
     return FileResponse(APP_DIR / "static" / "index.html", headers=NO_CACHE)
+
+
+@app.get("/files")
+def files_page():
+    """The original upload-based image/video describer."""
+    return FileResponse(APP_DIR / "static" / "files.html", headers=NO_CACHE)
+
+
+# ---------------------------------------------------------------------- live dual-mode assistant
+async def _body(request: Request) -> dict:
+    try:
+        b = await request.json()
+        return b if isinstance(b, dict) else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+@app.get("/api/live/status")
+def live_status():
+    st = engine.status()
+    st["hardware"] = live_settings.hardware
+    st["fastvlm"] = {"state": service.state, "stage": service.stage, "error": service.error, "hint": service.hint,
+                     "info": service.info, "busy": service.busy}
+    return st
+
+
+@app.post("/api/live/start")
+async def live_start(request: Request):
+    b = await _body(request)
+    try:
+        return await asyncio.to_thread(engine.start, str(b.get("mode", "")), b.get("language"))
+    except ValueError as exc:
+        raise ApiError(400, "bad_mode", str(exc)) from exc
+
+
+@app.post("/api/live/stop")
+async def live_stop():
+    return await asyncio.to_thread(engine.stop)
+
+
+@app.post("/api/live/settings")
+async def live_settings_update(request: Request):
+    return engine.update(**(await _body(request)))
+
+
+@app.post("/api/live/ask")
+async def live_ask(request: Request):
+    b = await _body(request)
+    q = str(b.get("question", "")).strip()
+    if not q:
+        raise ApiError(400, "empty_question", "Type or say a question first.")
+    engine.ask(q[:300], source="text")
+    return {"ok": True}
+
+
+@app.post("/api/live/ptt/{action}")
+def live_ptt(action: str):
+    if action == "start":
+        return {"ok": engine.ptt_start()}
+    if action == "stop":
+        return {"ok": engine.ptt_stop()}
+    raise ApiError(404, "bad_action", "Use start or stop.")
+
+
+@app.post("/api/live/action/{name}")
+def live_action(name: str):
+    acts = {"describe": engine.describe_now, "read": engine.read_now, "objects": engine.objects_now,
+            "repeat": engine.speech.repeat, "silence": engine.speech.stop}
+    if name not in acts:
+        raise ApiError(404, "bad_action", f"Unknown action {name}.")
+    res = acts[name]()
+    return {"ok": True, "result": res if isinstance(res, (str, bool)) else None}
+
+
+@app.get("/api/live/history")
+def live_history(n: int = 100):
+    return {"events": list(engine.bus.history)[-n:],
+            "alerts": [a.as_dict(engine.lang) for a in engine.alerts.recent(n)]}
+
+
+@app.get("/api/live/metrics")
+def live_metrics():
+    snap = engine.metrics.snapshot()
+    snap["pipelines"] = engine.status()["pipelines"]
+    return snap
+
+
+@app.get("/api/live/devices")
+async def live_devices(probe_cameras: bool = False):
+    from .assist.audio import list_input_devices
+    out = {"microphones": await asyncio.to_thread(list_input_devices), "camera_source": live_settings.camera_source}
+    if probe_cameras and not (engine.camera and engine.camera.running):
+        from .assist.video import probe_cameras as probe
+        try:
+            out["cameras"] = await asyncio.to_thread(probe)
+        except Exception as exc:  # noqa: BLE001
+            out["cameras"] = [{"error": str(exc)}]
+    return out
+
+
+@app.get("/api/live/frame.jpg")
+def live_frame():
+    data = engine.camera.jpeg() if engine.camera else b""
+    if not data:
+        raise ApiError(404, "no_frame", "The camera is not running.")
+    return Response(data, media_type="image/jpeg", headers=NO_CACHE)
+
+
+@app.get("/api/live/preview.mjpg")
+async def live_preview(request: Request):
+    async def gen():
+        while engine.camera is not None:
+            if await request.is_disconnected():
+                return
+            data = await asyncio.to_thread(engine.camera.jpeg) if engine.camera else b""
+            if data:
+                yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(data)).encode() + b"\r\n\r\n" + data + b"\r\n"
+            await asyncio.sleep(0.125)
+    if engine.camera is None:
+        raise ApiError(404, "no_camera", "The camera is not running.")
+    return StreamingResponse(gen(), media_type="multipart/x-mixed-replace; boundary=frame", headers=NO_CACHE)
+
+
+@app.websocket("/ws/live")
+async def live_ws(ws: WebSocket):
+    await ws.accept()
+    q = engine.bus.subscribe()
+    try:
+        st = engine.status()
+        await ws.send_json({"type": "status", **st})
+        for ev in list(engine.bus.history)[-60:]:
+            await ws.send_json({**ev, "replay": True})
+        while True:
+            ev = await q.get()
+            await ws.send_json(ev)
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        engine.bus.unsubscribe(q)
 
 
 @app.get("/samples/CREDITS.md")

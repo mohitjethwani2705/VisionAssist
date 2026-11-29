@@ -1,0 +1,139 @@
+"""Vision-language layer: FastVLM (primary) and a clearly separated fallback.
+
+PRIMARY  FastVLM (apple/ml-fastvlm: FastViTHD encoder -> MLP connector -> Qwen2 LM) via app.model_service.
+FALLBACK TemplateFallback: used ONLY when FastVLM is not loaded / failed. It is not a VLM: it phrases the YOLO
+         detections and OCR text with fixed templates and is labelled "basic description" in the UI.
+"""
+from __future__ import annotations
+
+import re
+import threading
+import time
+from dataclasses import dataclass, field
+
+from . import detector as det
+from .i18n import POS_EN, object_hi, t
+
+SCENE_PROMPT = (
+    "You are the eyes of a blind person. In one or two short sentences, describe what is directly in front of them: "
+    "people, obstacles, vehicles, doors, steps and signs, and say whether each is on the left, ahead or on the right. "
+    "Do not guess distances and do not mention the image itself. "
+    "An object detector reported: {objects}."
+)
+
+VQA_PROMPT = (
+    "A blind person asks: \"{question}\"\n"
+    "Answer in one or two short sentences using only what is visible in this image. Use left, ahead or right for "
+    "locations. If it is not visible, say clearly that you cannot see it. Never guess.\n"
+    "Object detector results: {objects}. Text read in the image: {ocr}."
+)
+
+
+@dataclass
+class VLMAnswer:
+    text: str
+    source: str                       # "fastvlm" | "fallback"
+    inference_ms: float = 0.0
+    ttft_ms: float = 0.0
+    encoder_ms: float = 0.0
+    visual_tokens: int = 0
+    new_tokens: int = 0
+    cancelled: bool = False
+    extra: dict = field(default_factory=dict)
+
+
+class TemplateFallback:
+    name = "template-fallback (YOLO + OCR, no VLM)"
+
+    def describe(self, dets: list, ocr_text: str = "") -> str:
+        s = det.describe(dets, "en") or "No objects were detected clearly. This does not mean the way is clear."
+        if ocr_text:
+            s += f" Visible text: {ocr_text}."
+        return s
+
+    def answer(self, question: str, dets: list, ocr_text: str = "") -> str:
+        q = question.lower()
+        if any(w in q for w in ("written", "say", "read", "text", "sign", "board", "label")):
+            return f"The text says: {ocr_text}." if ocr_text else "I cannot find readable text."
+        names = {d.name for d in dets}
+        for name in sorted(names, key=len, reverse=True):
+            if re.search(rf"\b{re.escape(name)}s?\b", q) or (name == "person" and re.search(r"\b(anyone|anybody|someone|people|person)\b", q)):
+                hits = [d for d in dets if d.name == name]
+                where = sorted({POS_EN[d.pos] for d in hits})
+                n = len(hits)
+                what = name if n == 1 else det.plural(name, n)
+                return f"Yes, {n} {what} {'is' if n == 1 else 'are'} visible {' and '.join(where)}."
+        m = re.search(r"\b(?:where is|where's|is there|are there|find|see)\s+(?:my |a |an |the |any )?([a-z ]+?)\??$", q)
+        thing = m.group(1).strip() if m else "that"
+        return f"I cannot see {thing} in the current view. I may be missing it."
+
+
+class VisionLanguage:
+    def __init__(self, service, fallback_enabled: bool = True):
+        self.service = service                 # app.model_service.FastVLMService (shared with file analysis)
+        self.fallback = TemplateFallback() if fallback_enabled else None
+        self._current = None
+        self._lock = threading.Lock()
+
+    @property
+    def primary_ready(self) -> bool:
+        return self.service.ready
+
+    @property
+    def mode(self) -> str:
+        if self.service.ready:
+            return "fastvlm"
+        if self.service.state == "loading":
+            return "loading"
+        return "fallback" if self.fallback else "unavailable"
+
+    def _run(self, frame_bgr, prompt: str, max_new_tokens: int, priority: int) -> VLMAnswer:
+        from PIL import Image
+        img = Image.fromarray(frame_bgr[:, :, ::-1])
+        task = self.service.submit(img, prompt, max_new_tokens=max_new_tokens, priority=priority)
+        with self._lock:
+            self._current = (priority, task)
+        try:
+            r = task.future.result()
+        finally:
+            with self._lock:
+                if self._current and self._current[1] is task:
+                    self._current = None
+        if r is None:
+            return VLMAnswer("", "fastvlm", cancelled=True)
+        return VLMAnswer(r.text, "fastvlm", r.inference_ms, r.ttft_ms, r.encoder_ms, r.visual_tokens, r.new_tokens,
+                         r.cancelled)
+
+    def preempt_scene(self) -> None:
+        """Cancel a running/queued scene description so a user question goes first."""
+        with self._lock:
+            cur = self._current
+        if cur and cur[0] >= 1:
+            cur[1].cancel.set()
+
+    def describe(self, frame_bgr, dets: list, ocr_text: str, max_new_tokens: int) -> VLMAnswer:
+        if self.service.ready:
+            prompt = SCENE_PROMPT.format(objects=det.objects_for_prompt(dets))
+            return self._run(frame_bgr, prompt, max_new_tokens, priority=2)
+        if not self.fallback:
+            raise RuntimeError("FastVLM is not available and the fallback is disabled.")
+        t0 = time.perf_counter()
+        return VLMAnswer(self.fallback.describe(dets, ocr_text), "fallback", (time.perf_counter() - t0) * 1000)
+
+    def answer(self, frame_bgr, question: str, dets: list, ocr_text: str, max_new_tokens: int) -> VLMAnswer:
+        if self.service.ready:
+            self.preempt_scene()
+            prompt = VQA_PROMPT.format(question=question.strip(), objects=det.objects_for_prompt(dets),
+                                       ocr=ocr_text or "none")
+            return self._run(frame_bgr, prompt, max_new_tokens, priority=0)
+        if not self.fallback:
+            raise RuntimeError("FastVLM is not available and the fallback is disabled.")
+        return VLMAnswer(self.fallback.answer(question, dets, ocr_text), "fallback")
+
+
+def similar(a: str, b: str) -> float:
+    """Word-set Jaccard similarity, used to avoid re-announcing an unchanged scene."""
+    wa, wb = set(re.findall(r"\w+", a.lower())), set(re.findall(r"\w+", b.lower()))
+    if not wa or not wb:
+        return 0.0
+    return len(wa & wb) / len(wa | wb)
