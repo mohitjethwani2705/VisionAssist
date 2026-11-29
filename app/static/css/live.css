@@ -1,3 +1,4 @@
+[hidden]{display:none!important}
 @font-face{font-family:"Plex";src:url(/static/fonts/ibm-plex-sans-400.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Plex";src:url(/static/fonts/ibm-plex-sans-600.woff2) format("woff2");font-weight:600;font-display:swap}
 :root{--bg:#f4f6f9;--fg:#121821;--muted:#5a6575;--card:#fff;--line:#d7dde6;--acc:#1f5f99;--go:#1d7a3a;--stop:#a3261e;
