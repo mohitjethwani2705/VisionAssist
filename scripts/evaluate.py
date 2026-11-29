@@ -142,7 +142,7 @@ def ev_scene():
 def ev_vqa():
     from PIL import Image
     from app.assist.detector import YoloDetector, objects_for_prompt
-    from app.assist.vlm import VQA_PROMPT, clean_answer
+    from app.assist.vlm import clean_answer, vqa_prompt
     svc = fastvlm()
     det = YoloDetector(S.yolo_model, S.models_dir, S.yolo_conf, S.yolo_imgsz, extra_weights=S.yolo_extra_model, extra_conf=S.yolo_extra_conf)
     rows, correct, inf = [], 0, []
@@ -152,7 +152,7 @@ def ev_vqa():
         ds, _ = det.detect(img)
         pil = Image.fromarray(img[:, :, ::-1])
         for q in e.get("questions", []):
-            prompt = VQA_PROMPT.format(question=q["q"], objects=objects_for_prompt(ds), ocr="none")
+            prompt = vqa_prompt(q["q"], objects_for_prompt(ds), "none")
             r = svc.submit(pil, prompt, max_new_tokens=S.vqa_max_new_tokens, priority=0, image_size=S.vqa_image_size).future.result()
             r.text = clean_answer(r.text, q["q"])          # same post-processing as the live app
             low = r.text.lower()

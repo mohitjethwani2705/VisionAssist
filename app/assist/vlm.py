@@ -27,9 +27,18 @@ SCENE_PROMPT = (
 VQA_PROMPT = (
     "Look at the image. Detected objects: {objects}. Visible text: {ocr}.\n"
     "{question}\n"
-    "Reply in one short sentence. If it is a yes/no question, begin with Yes or No. Use left, ahead or right for "
-    "locations. If it is not visible, say that you cannot see it. Do not explain your reasoning."
+    "{style} Use left, ahead or right for locations. If it is not visible, say that you cannot see it. "
+    "Do not explain your reasoning."
 )
+VQA_STYLE_YESNO = "Reply in one short sentence that begins with Yes or No."
+VQA_STYLE_OPEN = "Reply in one or two short sentences that directly answer the question. Do not begin with Yes or No."
+
+
+def vqa_prompt(question: str, objects: str, ocr: str) -> str:
+    q = question.strip()
+    style = VQA_STYLE_YESNO if _YESNO_Q.search(q) else VQA_STYLE_OPEN
+    return VQA_PROMPT.format(question=q, objects=objects, ocr=ocr or "none", style=style)
+
 
 # the small model sometimes keeps going with a second "Answer:" / "Question:" block or a rationale; cut it there
 _TAIL = re.compile(r"\s*(?:\b(?:revised\s+)?answer\s*:|\brationale\s*:|\bexplanation\s*:|\bquestion\s*:|"
@@ -152,8 +161,7 @@ class VisionLanguage:
     def answer(self, frame_bgr, question: str, dets: list, ocr_text: str, max_new_tokens: int) -> VLMAnswer:
         if self.service.ready:
             self.preempt_scene()
-            prompt = VQA_PROMPT.format(question=question.strip(), objects=det.objects_for_prompt(dets),
-                                       ocr=ocr_text or "none")
+            prompt = vqa_prompt(question, det.objects_for_prompt(dets), ocr_text)
             ans = self._run(frame_bgr, prompt, max_new_tokens, priority=0, image_size=self.vqa_image_size)
             ans.extra["raw"] = ans.text
             ans.text = clean_answer(ans.text, question)
