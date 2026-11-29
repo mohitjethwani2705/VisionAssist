@@ -143,6 +143,7 @@ class AssistEngine:
         if lang in ("en", "hi"):
             self.lang = lang
         self.mode, self.running = mode, True
+        self.session = getattr(self, "session", 0) + 1     # results from an earlier session are dropped
         self._stop.clear()
         self.errors = {k: v for k, v in self.errors.items() if k in ("piper", "player")}
         self.alerts.reset()
@@ -214,6 +215,10 @@ class AssistEngine:
     def stop(self, announce: bool = True) -> dict:
         self._stop.set()
         self.running = False
+        try:
+            self.vlm.preempt_scene()                       # don't finish (or speak) a scene for a stopped session
+        except Exception:  # noqa: BLE001
+            pass
         for comp in (self.sed, self.asr):
             if comp:
                 comp.stop()
@@ -327,8 +332,9 @@ class AssistEngine:
 
     def _describe(self, frame, dets, reason: str, frame_ts: float, manual: bool) -> dict | None:
         ocr_text = self.last_ocr.get("text", "") if time.monotonic() - self.last_ocr_ts < 20 else ""
+        session = getattr(self, "session", 0)
         ans = self.vlm.describe(frame, dets, ocr_text, self.cfg.live_max_new_tokens)
-        if ans.cancelled or not ans.text:
+        if ans.cancelled or not ans.text or session != getattr(self, "session", 0) or (not manual and not self.running):
             return None
         if ans.source == "fastvlm":
             self.metrics.latency("fastvlm_scene_ms", ans.inference_ms)
