@@ -225,6 +225,50 @@ def ev_asr():
             "latency": lat(lats), "per_item": rows, "note": "speech synthesised with Piper (clean audio; real speech is harder)"}
 
 
+def ev_asr_load():
+    """Same ASR items, idle vs while FastVLM describes scenes non-stop (Deaf captions must not degrade under load)."""
+    import threading
+    from PIL import Image
+    from app.assist.asr import WhisperASR
+    import ctranslate2
+    asr = WhisperASR(S.asr_model, S.models_dir, "cpu", S.asr_compute, S.asr_threads, S.asr_beam, S.asr_hindi_model)
+    items = []
+    for item in LABELS["asr"]:
+        a = tts_audio(item["text"], item["lang"])
+        if a is not None:
+            items.append((item, np.concatenate([np.zeros(4000, np.float32), a, np.zeros(4000, np.float32)])))
+
+    def run_all():
+        out = []
+        for item, a in items:
+            r = asr.transcribe(a, "auto")
+            out.append({"ref": item["text"], "hyp": r["text"], "lang": r["language"], "cer": round(cer(item["text"], r["text"]), 3),
+                        "latency_ms": round(r["latency_ms"])})
+        return out
+    idle = run_all()
+    svc = fastvlm()
+    img = Image.fromarray(load_image(LABELS["images"][0])[:, :, ::-1])
+    stop, gens = threading.Event(), [0]
+
+    def burn():
+        while not stop.is_set():
+            svc.submit(img, "Describe this scene in two sentences.", max_new_tokens=60, priority=2,
+                       image_size=S.scene_image_size).future.result()
+            gens[0] += 1
+    th = threading.Thread(target=burn, daemon=True)
+    th.start()
+    time.sleep(3)
+    loaded = run_all()
+    stop.set()
+    same = sum(a["hyp"] == b["hyp"] for a, b in zip(idle, loaded))
+    return {"model": f"faster-whisper {asr.name}", "ctranslate2": ctranslate2.__version__,
+            "idle_mean_cer": round(st.fmean(r["cer"] for r in idle), 3) if idle else None,
+            "loaded_mean_cer": round(st.fmean(r["cer"] for r in loaded), 3) if loaded else None,
+            "identical_transcripts": f"{same}/{len(idle)}", "fastvlm_generations_during_test": gens[0],
+            "idle_latency": lat([r["latency_ms"] for r in idle]), "loaded_latency": lat([r["latency_ms"] for r in loaded]),
+            "idle": idle, "loaded": loaded}
+
+
 def ev_sed():
     from synth import SOUNDS, noise
     from app.assist.sound_events import PANNsTagger, interpret
@@ -328,7 +372,7 @@ def ev_translate():
     return {"examples": rows}
 
 
-SECTIONS = {"detection": ev_detection, "ocr": ev_ocr, "sed": ev_sed, "sed_real": ev_sed_real, "asr": ev_asr, "translate": ev_translate,
+SECTIONS = {"detection": ev_detection, "ocr": ev_ocr, "sed": ev_sed, "sed_real": ev_sed_real, "asr": ev_asr, "asr_load": ev_asr_load, "translate": ev_translate,
             "scene": ev_scene, "vqa": ev_vqa}
 
 
