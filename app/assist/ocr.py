@@ -39,6 +39,10 @@ class EasyOCRReader:
         self.reader = easyocr.Reader(list(langs), gpu=gpu, model_storage_directory=str(store),
                                      user_network_directory=str(store / "user_network"),
                                      download_enabled=False, verbose=False)
+        if not gpu:                       # CPU inference must be float32 whatever the default dtype was at load time
+            for net in (getattr(self.reader, "detector", None), getattr(self.reader, "recognizer", None)):
+                if net is not None and hasattr(net, "float"):
+                    net.float()
 
     def read(self, frame_bgr, max_width: int = 960) -> dict:
         import cv2

@@ -100,7 +100,7 @@ class PANNsTagger:
         missing = [m for m in missing if m not in ("melW", "window")]
         if missing:
             raise RuntimeError(f"PANNs checkpoint incompatible, missing {missing[:5]}")
-        self.model = model.to(device).eval()
+        self.model = model.to(device).float().eval()
         self.device = device
         self.index = {name: i for i, name in enumerate(self.labels)}
         self.speech_idx = [self.index[n] for n in SPEECH_LABELS if n in self.index]

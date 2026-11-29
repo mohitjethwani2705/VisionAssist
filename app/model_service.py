@@ -150,7 +150,9 @@ class FastVLMService:
             self.stage = "Loading FastViTHD + projector + Qwen2 weights"
             disable_torch_init()
             name = cfg.model_path.name if "llava" in cfg.model_path.name.lower() else "llava-fastvithd"
-            tok, model, proc, _ = load_pretrained_model(str(cfg.model_path), None, name, device=device)
+            from app.assist.hub import TORCH_LOAD_LOCK  # see note there: from_pretrained flips the global dtype
+            with TORCH_LOAD_LOCK:
+                tok, model, proc, _ = load_pretrained_model(str(cfg.model_path), None, name, device=device)
 
             self._dtype = {"float32": torch.float32, "bfloat16": torch.bfloat16, "float16": torch.float16}.get(
                 cfg.dtype, torch.float32

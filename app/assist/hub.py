@@ -8,6 +8,11 @@ from typing import Callable
 
 log = logging.getLogger("visionassist.hub")
 
+# transformers' from_pretrained (FastVLM, MarianMT) temporarily changes torch's *process-wide* default dtype
+# (FastVLM's builder forces float16). A model built in another thread at the same moment would get float16 weights
+# ("Input type (float) and bias type (Half)"). All model construction therefore goes through this lock.
+TORCH_LOAD_LOCK = threading.RLock()
+
 
 class ModelSlot:
     def __init__(self, name: str, loader: Callable[[], object], description: str = ""):
@@ -27,7 +32,8 @@ class ModelSlot:
             self.state, self.error = "loading", None
             t0 = time.time()
             try:
-                self.obj = self.loader()
+                with TORCH_LOAD_LOCK:
+                    self.obj = self.loader()
                 self.state, self.load_s = "ready", round(time.time() - t0, 1)
                 log.info("%s ready in %.1fs", self.name, self.load_s)
             except Exception as exc:  # noqa: BLE001

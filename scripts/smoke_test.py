@@ -36,7 +36,7 @@ def build_audio(cfg) -> np.ndarray:
     parts = [noise(3.0, 0.003)]
     try:
         eng = PiperEngine(cfg.models_dir / "piper", {"en": cfg.piper_voice_en, "hi": cfg.piper_voice_hi})
-        for text, lang in (("Please come here.", "en"), ("कृपया यहाँ आइए।", "hi")):
+        for text, lang in (("Is there a person in front of me?", "en"), ("कृपया यहाँ आइए।", "hi")):
             if eng.supports(lang):
                 x, sr = eng.synth(text, lang)
                 parts += [_resample(x, sr, 16000) * 0.8, noise(2.0, 0.003)]
@@ -49,7 +49,7 @@ def build_audio(cfg) -> np.ndarray:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--devices", action="store_true", help="use the real camera and microphone")
-    ap.add_argument("--vi-seconds", type=float, default=45)
+    ap.add_argument("--vi-seconds", type=float, default=75)
     ap.add_argument("--deaf-seconds", type=float, default=30)
     args = ap.parse_args()
 
@@ -68,9 +68,9 @@ def main():
 
     def listen(ev):
         counts[ev["type"]] += 1
-        if ev["type"] not in firsts and ev["type"] not in ("metrics", "status", "sound_frame"):
+        if ev["type"] not in firsts and ev["type"] not in ("metrics", "status", "sound_frame") or ev["type"] in ("vqa", "heard"):
             firsts[ev["type"]] = ev
-            short = {k: v for k, v in ev.items() if k in ("text", "answer", "summary", "banner_text", "language",
+            short = {k: v for k, v in ev.items() if k in ("key", "text", "answer", "summary", "banner_text", "language",
                                                           "source", "inference_ms", "ttft_ms", "end_to_end_ms",
                                                           "latency_ms", "message", "component", "engine")}
             print(f"  [{ev['type']}] {json.dumps(short, ensure_ascii=False)}", flush=True)
@@ -89,7 +89,14 @@ def main():
     eng.start("vi", "en")
     time.sleep(min(15, args.vi_seconds / 3))
     eng.ask("Are there people in front of me?")
-    time.sleep(max(0, args.vi_seconds - 15))
+    if not args.devices:
+        # voice query: hold push-to-talk over one full loop of the test audio (it contains a spoken question)
+        time.sleep(3)
+        print("  (push-to-talk held for one audio loop)", flush=True)
+        eng.ptt_start()
+        time.sleep(len(audio) / 16000 + 0.5)
+        eng.ptt_stop()
+    time.sleep(max(0, args.vi_seconds - 15 - (0 if args.devices else len(audio) / 16000 + 3.5)))
     vi_status = eng.status()
     vi_metrics = eng.metrics.snapshot()
     eng.stop(announce=False)
@@ -115,6 +122,9 @@ def main():
         "detections": counts["detections"] > 0,
         "scene description": counts["scene"] > 0,
         "vqa answer": counts["vqa"] > 0,
+        "voice question (PTT -> ASR -> VQA)": args.devices or (counts["heard"] > 0 and counts["vqa"] >= 2),
+        "speech output": counts["speak"] > 0,
+        "no pipeline errors": not vi_status["errors"] and not deaf_status["errors"],
         "sound alert": counts["alert"] > 0,
         "captions (deaf)": counts["caption"] > 0 or args.devices,
         "no audio overrun": not vi_metrics["gauges"].get("asr_overrun_samples"),
