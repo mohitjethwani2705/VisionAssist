@@ -123,6 +123,16 @@ OBJECT_HI = {
     "ceiling fan": "पंखा", "fan": "पंखा", "pillow": "तकिया", "curtain": "पर्दा", "toilet": "शौचालय",
     "bathtub": "बाथटब", "mirror": "आईना", "footwear": "जूते", "clothing": "कपड़े", "rod": "छड़",
     "stick": "छड़ी", "pole": "खंभा", "obstacle": "बाधा", "kitchen appliance": "रसोई उपकरण",
+    # remaining COCO / Open Images classes, so Hindi output never falls back to an English object name
+    "airplane": "हवाई जहाज़", "boat": "नाव", "parking meter": "पार्किंग मीटर", "bird": "पक्षी", "horse": "घोड़ा",
+    "sheep": "भेड़", "cow": "गाय", "elephant": "हाथी", "bear": "भालू", "zebra": "ज़ेबरा", "giraffe": "जिराफ़",
+    "tie": "टाई", "frisbee": "फ्रिस्बी", "skis": "स्की", "snowboard": "स्नोबोर्ड", "sports ball": "गेंद",
+    "kite": "पतंग", "baseball bat": "बल्ला", "baseball glove": "दस्ताना", "skateboard": "स्केटबोर्ड",
+    "surfboard": "सर्फ़बोर्ड", "tennis racket": "टेनिस रैकेट", "banana": "केला", "apple": "सेब",
+    "sandwich": "सैंडविच", "orange": "संतरा", "broccoli": "ब्रोकली", "carrot": "गाजर", "hot dog": "हॉट डॉग",
+    "pizza": "पिज़्ज़ा", "donut": "डोनट", "cake": "केक", "microwave": "माइक्रोवेव", "toaster": "टोस्टर",
+    "vase": "फूलदान", "scissors": "कैंची", "teddy bear": "टेडी बियर", "hair drier": "हेयर ड्रायर",
+    "toothbrush": "टूथब्रश", "ladder": "सीढ़ी (लैडर)", "cabinet": "अलमारी",
 }
 
 # classes treated as moving hazards / obstacles by the visual hazard rule

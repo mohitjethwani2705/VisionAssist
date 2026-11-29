@@ -21,12 +21,39 @@ SCENE_PROMPT = (
     "An object detector reported: {objects}."
 )
 
+# The 0.5B model answers a question placed FIRST with step-by-step "To determine ..., we need to ..." reasoning that
+# never reaches an answer within the token budget (VQA keyword accuracy 0.5 on the eval set). Context first, question
+# last and an explicit "no reasoning" instruction gives direct answers (10/10 on the box test set, ~2.5 s on CPU).
 VQA_PROMPT = (
-    "A blind person asks: \"{question}\"\n"
-    "Answer in one or two short sentences using only what is visible in this image. Use left, ahead or right for "
-    "locations. If it is not visible, say clearly that you cannot see it. Never guess.\n"
-    "Object detector results: {objects}. Text read in the image: {ocr}."
+    "Look at the image. Detected objects: {objects}. Visible text: {ocr}.\n"
+    "{question}\n"
+    "Reply in one short sentence. If it is a yes/no question, begin with Yes or No. Use left, ahead or right for "
+    "locations. If it is not visible, say that you cannot see it. Do not explain your reasoning."
 )
+
+# the small model sometimes keeps going with a second "Answer:" / "Question:" block or a rationale; cut it there
+_TAIL = re.compile(r"\s*(?:\b(?:revised\s+)?answer\s*:|\brationale\s*:|\bexplanation\s*:|\bquestion\s*:|"
+                   r"\bwhat are the key points|\bto determine\b|\n\s*\d+\.|\*\*).*$", re.I | re.S)
+_YESNO_Q = re.compile(r"^\s*(is|are|am|do|does|did|can|could|will|would|should|has|have|was|were|क्या)\b", re.I)
+
+
+def clean_answer(text: str, question: str = "", max_sentences: int = 2) -> str:
+    """Trim a FastVLM answer to what a listener needs: no reasoning preamble, no repeated 'Answer:' blocks."""
+    s = " ".join((text or "").split())
+    if question and not _YESNO_Q.search(question):           # "Where is the door?" -> drop a stray leading "Yes,"
+        s = re.sub(r"^(yes|no)\b[,.]?\s+(?=\w)", "", s, flags=re.I)
+    s = re.sub(r"^\s*answer\s*:\s*", "", s, flags=re.I)
+    cut = _TAIL.search(s)
+    if cut and cut.start() > 0:
+        s = s[:cut.start()]
+    s = s.strip(" ,;:-")
+    sentences = re.split(r"(?<=[.!?])\s+", s)
+    s = " ".join(sentences[:max_sentences]).strip()
+    if s and s[0].islower():
+        s = s[0].upper() + s[1:]
+    if s and s[-1] not in ".!?":
+        s += "."
+    return s
 
 
 @dataclass
@@ -127,7 +154,10 @@ class VisionLanguage:
             self.preempt_scene()
             prompt = VQA_PROMPT.format(question=question.strip(), objects=det.objects_for_prompt(dets),
                                        ocr=ocr_text or "none")
-            return self._run(frame_bgr, prompt, max_new_tokens, priority=0, image_size=self.vqa_image_size)
+            ans = self._run(frame_bgr, prompt, max_new_tokens, priority=0, image_size=self.vqa_image_size)
+            ans.extra["raw"] = ans.text
+            ans.text = clean_answer(ans.text, question)
+            return ans
         if not self.fallback:
             raise RuntimeError("FastVLM is not available and the fallback is disabled.")
         return VLMAnswer(self.fallback.answer(question, dets, ocr_text), "fallback")

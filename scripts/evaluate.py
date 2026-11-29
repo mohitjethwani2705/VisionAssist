@@ -142,7 +142,7 @@ def ev_scene():
 def ev_vqa():
     from PIL import Image
     from app.assist.detector import YoloDetector, objects_for_prompt
-    from app.assist.vlm import VQA_PROMPT
+    from app.assist.vlm import VQA_PROMPT, clean_answer
     svc = fastvlm()
     det = YoloDetector(S.yolo_model, S.models_dir, S.yolo_conf, S.yolo_imgsz, extra_weights=S.yolo_extra_model, extra_conf=S.yolo_extra_conf)
     rows, correct, inf = [], 0, []
@@ -154,7 +154,12 @@ def ev_vqa():
         for q in e.get("questions", []):
             prompt = VQA_PROMPT.format(question=q["q"], objects=objects_for_prompt(ds), ocr="none")
             r = svc.submit(pil, prompt, max_new_tokens=S.vqa_max_new_tokens, priority=0, image_size=S.vqa_image_size).future.result()
-            ok = any(re.search(rf"\b{re.escape(k)}\b", r.text.lower()) for k in q["expect"])
+            r.text = clean_answer(r.text, q["q"])          # same post-processing as the live app
+            low = r.text.lower()
+            ok = any(re.search(rf"\b{re.escape(k)}\b", low) for k in q["expect"])
+            polar = [k for k in q["expect"] if k in ("yes", "no")]
+            if polar and re.match(r"\W*(yes|no)\b", low):      # strict: a yes/no answer must start with the right word
+                ok = low.lstrip(" \"'*").startswith(polar[0])
             correct += ok
             total += 1
             inf.append(r.inference_ms)

@@ -69,6 +69,19 @@ def _font(size: int, devanagari: bool):
     for c in cands:
         if os.path.exists(c):
             return ImageFont.truetype(c, size)
+    # Linux/macOS: ask fontconfig for an installed font that really covers the script
+    import shutil
+    import subprocess
+    if shutil.which("fc-list"):
+        pattern = ":lang=hi" if devanagari else ":lang=en:style=Bold"
+        try:
+            out = subprocess.run(["fc-list", pattern, "file"], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        files = sorted({line.split(":")[0].strip() for line in out.splitlines() if line.strip()})
+        files = [f for f in files if f.lower().endswith((".ttf", ".otf")) and os.path.exists(f)]
+        if files:
+            return ImageFont.truetype(files[0], size)
     return None
 
 
