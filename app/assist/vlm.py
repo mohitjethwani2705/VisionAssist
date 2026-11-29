@@ -69,7 +69,8 @@ class TemplateFallback:
 
 
 class VisionLanguage:
-    def __init__(self, service, fallback_enabled: bool = True):
+    def __init__(self, service, fallback_enabled: bool = True, scene_image_size: int = 0, vqa_image_size: int = 0):
+        self.scene_image_size, self.vqa_image_size = scene_image_size, vqa_image_size
         self.service = service                 # app.model_service.FastVLMService (shared with file analysis)
         self.fallback = TemplateFallback() if fallback_enabled else None
         self._current = None
@@ -87,10 +88,11 @@ class VisionLanguage:
             return "loading"
         return "fallback" if self.fallback else "unavailable"
 
-    def _run(self, frame_bgr, prompt: str, max_new_tokens: int, priority: int) -> VLMAnswer:
+    def _run(self, frame_bgr, prompt: str, max_new_tokens: int, priority: int, image_size: int = 0) -> VLMAnswer:
         from PIL import Image
         img = Image.fromarray(frame_bgr[:, :, ::-1])
-        task = self.service.submit(img, prompt, max_new_tokens=max_new_tokens, priority=priority)
+        task = self.service.submit(img, prompt, max_new_tokens=max_new_tokens, priority=priority,
+                                   image_size=image_size)
         with self._lock:
             self._current = (priority, task)
         try:
@@ -114,7 +116,7 @@ class VisionLanguage:
     def describe(self, frame_bgr, dets: list, ocr_text: str, max_new_tokens: int) -> VLMAnswer:
         if self.service.ready:
             prompt = SCENE_PROMPT.format(objects=det.objects_for_prompt(dets))
-            return self._run(frame_bgr, prompt, max_new_tokens, priority=2)
+            return self._run(frame_bgr, prompt, max_new_tokens, priority=2, image_size=self.scene_image_size)
         if not self.fallback:
             raise RuntimeError("FastVLM is not available and the fallback is disabled.")
         t0 = time.perf_counter()
@@ -125,7 +127,7 @@ class VisionLanguage:
             self.preempt_scene()
             prompt = VQA_PROMPT.format(question=question.strip(), objects=det.objects_for_prompt(dets),
                                        ocr=ocr_text or "none")
-            return self._run(frame_bgr, prompt, max_new_tokens, priority=0)
+            return self._run(frame_bgr, prompt, max_new_tokens, priority=0, image_size=self.vqa_image_size)
         if not self.fallback:
             raise RuntimeError("FastVLM is not available and the fallback is disabled.")
         return VLMAnswer(self.fallback.answer(question, dets, ocr_text), "fallback")

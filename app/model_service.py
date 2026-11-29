@@ -37,6 +37,7 @@ class Task:
     max_new_tokens: int
     cancel: threading.Event = field(default_factory=threading.Event)
     on_partial: Optional[Callable[[str], None]] = None
+    image_size: int = 0                # 0 = service default (VLM_IMAGE_SIZE or native 1024)
     future: Future = field(default_factory=Future)
 
 
@@ -87,6 +88,7 @@ class FastVLMService:
         self._q: "queue.PriorityQueue" = queue.PriorityQueue()
         self._seq = itertools.count()
         self._model = self._tok = self._proc = None
+        self._native_size = 1024
         self._dtype = None
         self._timing: dict = {}
         self._busy = False
@@ -158,12 +160,7 @@ class FastVLMService:
                 model = model.to(self._dtype)
             model.eval()
             model.generation_config.pad_token_id = tok.pad_token_id
-            if cfg.image_size > 0:
-                # FastViTHD is convolutional (conditional positional encodings) so it accepts other square sizes;
-                # tokens = (size / 64)^2. Smaller input trades some detail for much lower CPU latency.
-                sz = int(cfg.image_size) // 64 * 64
-                proc.crop_size = {"height": sz, "width": sz}
-                proc.size = {"shortest_edge": sz}
+            self._native_size = int(proc.crop_size.get("height", 1024)) if isinstance(proc.crop_size, dict) else 1024
             self._tok, self._model, self._proc = tok, model, proc
 
             inner = model.get_model()
@@ -220,10 +217,11 @@ class FastVLMService:
         return self._q.qsize()
 
     def submit(self, image, prompt: str, *, max_new_tokens: int, priority: int = 1,
-               on_partial: Callable[[str], None] | None = None) -> Task:
+               on_partial: Callable[[str], None] | None = None, image_size: int = 0) -> Task:
         if not self.ready:
             raise ModelNotReady(self.error or "The model is still loading.")
-        task = Task(image=image, prompt=prompt, max_new_tokens=max_new_tokens, on_partial=on_partial)
+        task = Task(image=image, prompt=prompt, max_new_tokens=max_new_tokens, on_partial=on_partial,
+                    image_size=image_size)
         self._q.put((priority, next(self._seq), task))
         return task
 
@@ -280,6 +278,12 @@ class FastVLMService:
                     stop = bool(m)
                 return torch.full((input_ids.shape[0],), stop, dtype=torch.bool, device=input_ids.device)
 
+        # FastViTHD is convolutional (conditional positional encodings) so it accepts other square sizes;
+        # visual tokens = (size / 64)^2. Smaller input trades detail for much lower CPU latency.
+        size = task.image_size or self.cfg.image_size or self._native_size
+        size = max(256, int(size) // 64 * 64)
+        proc.crop_size = {"height": size, "width": size}
+        proc.size = {"shortest_edge": size}
         pixel = process_images([img], proc, model.config)[0].unsqueeze(0).to(device=model.device, dtype=self._dtype)
         with torch.inference_mode():
             out = model.generate(

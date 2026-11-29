@@ -51,6 +51,8 @@ class LiveSettings:
     yolo_imgsz: int = 512
     live_max_new_tokens: int = 60
     vqa_max_new_tokens: int = 50
+    scene_image_size: int = 512         # FastVLM input px for auto scene descriptions (64 visual tokens); 0 = native 1024
+    vqa_image_size: int = 768           # FastVLM input px for questions (144 tokens); 0 = native 1024 (256 tokens)
     vlm_fallback: str = "template"      # template | none
     # ---- audio
     audio_source: str = ""              # empty = default microphone; or a WAV path (simulation)
@@ -92,6 +94,8 @@ def load_live_settings() -> LiveSettings:
         "detect_interval": 1.0 if low else 0.5,
         "scene_min_interval": 12.0 if low else 6.0,
         "yolo_imgsz": 480 if low else 640,
+        "scene_image_size": 512 if low else 768,
+        "vqa_image_size": 768 if low else 0,
         "asr_model": "base" if low else "small",
         "asr_threads": 2 if low else 4,
         "asr_beam": 1 if low else 3,

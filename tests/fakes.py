@@ -24,7 +24,7 @@ class FakeVLMService:
     def ready(self):
         return self.state == "ready"
 
-    def submit(self, image, prompt, *, max_new_tokens, priority=1, on_partial=None):
+    def submit(self, image, prompt, *, max_new_tokens, priority=1, on_partial=None, image_size=0):
         task = SimpleNamespace(cancel=threading.Event(), future=Future(), prompt=prompt)
 
         def run():

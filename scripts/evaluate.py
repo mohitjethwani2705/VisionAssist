@@ -127,7 +127,7 @@ def ev_scene():
         img = load_image(e)
         ds, _ = det.detect(img)
         prompt = SCENE_PROMPT.format(objects=objects_for_prompt(ds))
-        r = svc.submit(Image.fromarray(img[:, :, ::-1]), prompt, max_new_tokens=S.live_max_new_tokens, priority=0).future.result()
+        r = svc.submit(Image.fromarray(img[:, :, ::-1]), prompt, max_new_tokens=S.live_max_new_tokens, priority=0, image_size=S.scene_image_size).future.result()
         kws = e.get("scene_keywords", [])
         hit = [k for k in kws if re.search(rf"\b({k})", r.text.lower())]
         recalls.append(len(hit) / max(1, len(kws)))
@@ -153,7 +153,7 @@ def ev_vqa():
         pil = Image.fromarray(img[:, :, ::-1])
         for q in e.get("questions", []):
             prompt = VQA_PROMPT.format(question=q["q"], objects=objects_for_prompt(ds), ocr="none")
-            r = svc.submit(pil, prompt, max_new_tokens=S.vqa_max_new_tokens, priority=0).future.result()
+            r = svc.submit(pil, prompt, max_new_tokens=S.vqa_max_new_tokens, priority=0, image_size=S.vqa_image_size).future.result()
             ok = any(re.search(rf"\b{re.escape(k)}\b", r.text.lower()) for k in q["expect"])
             correct += ok
             total += 1

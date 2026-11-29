@@ -60,7 +60,8 @@ class AssistEngine:
         self.lang = settings.language
         self.mode: str | None = None
         self.running = False
-        self.vlm = VisionLanguage(service, fallback_enabled=settings.vlm_fallback != "none")
+        self.vlm = VisionLanguage(service, fallback_enabled=settings.vlm_fallback != "none",
+                                  scene_image_size=settings.scene_image_size, vqa_image_size=settings.vqa_image_size)
         self.translator = Translator(settings.models_dir, settings.translate_en_hi, settings.translate_hi_en)
         self.hub = hub or self._default_hub(settings)
         self.alerts = AlertManager()
